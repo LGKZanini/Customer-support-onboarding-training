@@ -85,7 +85,12 @@ The agent architecture utilizes specialized Gemini model tiers matched to task c
 - **Manager Approval Tool**: `shipping_faq_agent` is equipped with the `request_manager_approval` tool.
 - **Workflow Pausing & Resuming**: For high-value refund requests, package loss claims, or address overrides in transit, execution pauses and emits an interrupt to the interactive Manager Dashboard (`submission_frontend/`), allowing human operators to review, approve, or decline actions.
 
+### 🧠 Context & Memory Management
+- **History Compaction**: Long conversation histories are automatically compacted via `compact_session_history` in `app/app_utils/context_manager.py`. Retains recent turns uncompacted while summarizing older turns into a single context-rich summary event to manage context bloat and optimize LLM token usage.
+- **Async Memory Operations**: Process-wide memory service (`AsyncMemoryService`) executes memory ingestion, updates, and memory search asynchronously using non-blocking background tasks (`asyncio.create_task`), ensuring streaming UI responses and API throughput are never blocked.
+
 ## Deployment
+
 
 ```bash
 gcloud config set project <your-project-id>
