@@ -151,27 +151,58 @@ classifier_node = FunctionNode(
 )
 
 
-# Shipping FAQ Agent for handling shipping, tracking, rates, delivery, and returns
+def request_manager_approval(
+    request_type: str,
+    details: str,
+    amount: float = 0.0,
+) -> str:
+    """Request human manager approval for high-value claims, refunds, address overrides, or policy exceptions.
+
+    Args:
+        request_type: The type of approval (e.g. 'refund', 'lost_package_claim', 'address_change').
+        details: Detailed explanation of why manager approval is required.
+        amount: Estimated financial impact or refund amount in USD.
+
+    Returns:
+        Status message indicating that manager approval has been requested.
+    """
+    logger.info(
+        "HITL Manager Approval Requested: %s (amount=$%.2f) - %s",
+        request_type,
+        amount,
+        details,
+    )
+    return (
+        f"[HITL_INTERRUPT] Manager approval requested for {request_type} ($ {amount:.2f}). "
+        f"Details: {details}. The request is pending review on the Human-in-the-Loop Manager Dashboard."
+    )
+
+
+# Shipping FAQ Agent - Uses Gemini 2.5 Pro (Strategic Model Routing: Higher reasoning for complex shipping inquiries, policy checks, & HITL evaluation)
 shipping_faq_agent = LlmAgent(
     name="shipping_faq_agent",
     model=Gemini(
-        model="gemini-flash-latest",
+        model="gemini-2.5-pro",
         retry_options=types.HttpRetryOptions(attempts=3),
     ),
     instruction=(
         "You are a helpful customer support representative for a shipping company. "
         "Your role is to assist customers with queries about shipping, including shipping rates, "
         "package tracking, delivery status, shipping options, transit times, and return policies. "
-        "Provide accurate, polite, and helpful information."
+        "Provide accurate, polite, and helpful information. "
+        "FOR HIGH-VALUE CLAIMS, REFUNDS, ADDRESS CHANGES IN TRANSIT, OR POLICY EXCEPTIONS: "
+        "You MUST invoke the `request_manager_approval` tool to route the request to the "
+        "Human-in-the-Loop Manager Dashboard for human review and approval."
     ),
+    tools=[request_manager_approval],
 )
 
 
-# Decline Agent for politely declining non-shipping related queries
+# Decline Agent - Uses Gemini 2.5 Flash (Strategic Model Routing: Fast, low-cost model for simple, rapid out-of-scope refusals)
 decline_agent = LlmAgent(
     name="decline_agent",
     model=Gemini(
-        model="gemini-flash-latest",
+        model="gemini-2.5-flash",
         retry_options=types.HttpRetryOptions(attempts=3),
     ),
     instruction=(
@@ -181,6 +212,7 @@ decline_agent = LlmAgent(
         "rates, and return inquiries, and politely decline to answer unrelated topics."
     ),
 )
+
 
 
 # ADK 2.0 Graph Workflow Agent

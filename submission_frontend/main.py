@@ -134,7 +134,7 @@ def extract_pending_requests_from_session(session: Any) -> List[Dict[str, Any]]:
             if func_resp:
                 resp_name = getattr(func_resp, "name", None)
                 resp_id = getattr(func_resp, "id", None)
-                if resp_name in (REQUEST_INPUT_FUNCTION_NAME, "request_input"):
+                if resp_name in (REQUEST_INPUT_FUNCTION_NAME, "request_input", "request_manager_approval"):
                     if resp_id:
                         resolved_interrupt_ids.add(resp_id)
 
@@ -142,7 +142,8 @@ def extract_pending_requests_from_session(session: Any) -> List[Dict[str, Any]]:
             func_call = getattr(part, "function_call", None)
             if func_call:
                 call_name = getattr(func_call, "name", None)
-                if call_name in (REQUEST_INPUT_FUNCTION_NAME, "request_input"):
+                if call_name in (REQUEST_INPUT_FUNCTION_NAME, "request_input", "request_manager_approval"):
+
                     call_id = getattr(func_call, "id", None)
                     raw_args = getattr(func_call, "args", {}) or {}
 

@@ -74,6 +74,17 @@ You can also use features from the [ADK](https://adk.dev/) CLI with `uv run adk`
 
 Edit your agent logic in `app/agent.py` and test with `agents-cli playground` - it auto-reloads on save.
 
+## Orchestration & Architecture
+
+### 🎯 Strategic Model Routing
+The agent architecture utilizes specialized Gemini model tiers matched to task complexity:
+- **Domain Reasoning Agent (`shipping_faq_agent`)**: Uses **`gemini-2.5-pro`** to handle complex shipping calculations, tracking disputes, rate evaluations, and policy compliance.
+- **Fast Decline Agent (`decline_agent`)**: Uses **`gemini-2.5-flash`** for rapid, low-latency, and cost-effective refusal of non-shipping queries.
+
+### 👤 Human-in-the-Loop (HITL) Integration
+- **Manager Approval Tool**: `shipping_faq_agent` is equipped with the `request_manager_approval` tool.
+- **Workflow Pausing & Resuming**: For high-value refund requests, package loss claims, or address overrides in transit, execution pauses and emits an interrupt to the interactive Manager Dashboard (`submission_frontend/`), allowing human operators to review, approve, or decline actions.
+
 ## Deployment
 
 ```bash
