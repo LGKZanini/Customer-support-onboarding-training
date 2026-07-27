@@ -1,0 +1,4 @@
+# Example Terraform Variables File
+project_id   = "your-gcp-project-id"
+project_name = "customer-support-agent"
+region       = "us-central1"

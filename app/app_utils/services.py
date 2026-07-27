@@ -70,10 +70,30 @@ def get_artifact_service():
 
 @functools.cache
 def get_memory_service():
-    """Process-wide memory service supporting async memory operations & history compaction."""
+    """Process-wide memory service: VertexAiMemoryBankService when Agent Engine is configured, else AsyncMemoryService."""
+    if agent_engine_id := (
+        os.environ.get("GOOGLE_CLOUD_AGENT_ENGINE_ID")
+        or os.environ.get("VERTEX_AI_MEMORY_BANK_ID")
+    ):
+        try:
+            from google.adk.memory.vertex_ai_memory_bank_service import (
+                VertexAiMemoryBankService,
+            )
+
+            return VertexAiMemoryBankService(
+                project=os.environ.get("GOOGLE_CLOUD_PROJECT"),
+                location=os.environ.get("GOOGLE_CLOUD_AGENT_ENGINE_LOCATION")
+                or os.environ.get("GOOGLE_CLOUD_LOCATION"),
+                agent_engine_id=agent_engine_id,
+            )
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning("Fallback to AsyncMemoryService: %s", e)
+
     from app.app_utils.context_manager import AsyncMemoryService
 
     return AsyncMemoryService()
+
 
 
 _registry = get_service_registry()
