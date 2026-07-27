@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from enum import Enum
 import logging
 from typing import Any
 
@@ -24,6 +25,7 @@ from google.adk.models import Gemini
 from google.adk.workflow import START, Edge, FunctionNode, Workflow
 from google.genai import types
 from opentelemetry import trace
+from pydantic import BaseModel, Field
 
 from app.app_utils.pii_redaction import redact_pii_text
 from app.app_utils.telemetry import log_agent_execution
@@ -31,6 +33,49 @@ from app.app_utils.telemetry import log_agent_execution
 tracer = trace.get_tracer("customer-support-agent")
 logger = logging.getLogger(__name__)
 
+
+# Explicit JSON Pydantic Schemas for Strict LLM Parameter Constraints
+class ApprovalType(str, Enum):
+    REFUND = "refund"
+    LOST_PACKAGE_CLAIM = "lost_package_claim"
+    ADDRESS_CHANGE = "address_change"
+    RATE_OVERRIDE = "rate_override"
+    POLICY_EXCEPTION = "policy_exception"
+
+
+class ManagerApprovalRequestSchema(BaseModel):
+    """Pydantic schema enforcing strict LLM parameter constraints for manager approval."""
+
+    request_type: ApprovalType = Field(
+        ...,
+        description="The categorized approval request type ('refund', 'lost_package_claim', 'address_change', 'rate_override', 'policy_exception').",
+    )
+    details: str = Field(
+        ...,
+        min_length=5,
+        max_length=500,
+        description="Detailed explanation of why manager approval is required (at least 5 characters).",
+    )
+    amount: float = Field(
+        0.0,
+        ge=0.0,
+        le=10000.0,
+        description="Monetary impact or refund amount in USD (between 0.0 and 10000.0).",
+    )
+    tracking_number: str | None = Field(
+        None,
+        description="Optional tracking number associated with the shipment claim.",
+    )
+
+
+class PackageTrackingRequestSchema(BaseModel):
+    """Pydantic schema for package tracking requests."""
+
+    tracking_number: str = Field(
+        ...,
+        min_length=6,
+        description="Package tracking identifier (e.g. TRK12345678, at least 6 characters).",
+    )
 
 
 def classify_query(node_input: Any) -> Event:
@@ -143,7 +188,6 @@ def classify_query(node_input: Any) -> Event:
         return Event(output=query_text, actions=EventActions(route=route))
 
 
-
 # Classifier node
 classifier_node = FunctionNode(
     func=classify_query,
@@ -155,27 +199,76 @@ def request_manager_approval(
     request_type: str,
     details: str,
     amount: float = 0.0,
+    tracking_number: str | None = None,
 ) -> str:
+
     """Request human manager approval for high-value claims, refunds, address overrides, or policy exceptions.
 
     Args:
-        request_type: The type of approval (e.g. 'refund', 'lost_package_claim', 'address_change').
-        details: Detailed explanation of why manager approval is required.
-        amount: Estimated financial impact or refund amount in USD.
+        request_type: Approval category ('refund', 'lost_package_claim', 'address_change', 'rate_override', 'policy_exception').
+        details: Detailed explanation of why manager approval is required (min 5 characters).
+        amount: Estimated financial impact or refund amount in USD (between 0.0 and 10000.0).
+        tracking_number: Optional package tracking identifier.
 
     Returns:
-        Status message indicating that manager approval has been requested.
+        Status message or guided recovery instructions upon parameter/execution failure.
     """
-    logger.info(
-        "HITL Manager Approval Requested: %s (amount=$%.2f) - %s",
-        request_type,
-        amount,
-        details,
-    )
-    return (
-        f"[HITL_INTERRUPT] Manager approval requested for {request_type} ($ {amount:.2f}). "
-        f"Details: {details}. The request is pending review on the Human-in-the-Loop Manager Dashboard."
-    )
+    try:
+        validated = ManagerApprovalRequestSchema(
+            request_type=request_type,
+            details=details,
+            amount=amount,
+            tracking_number=tracking_number,
+        )
+        logger.info(
+            "HITL Manager Approval Requested: %s (amount=$%.2f, tracking=%s) - %s",
+            validated.request_type.value,
+            validated.amount,
+            validated.tracking_number or "N/A",
+            validated.details,
+        )
+        return (
+            f"[HITL_INTERRUPT] Manager approval requested for {validated.request_type.value} "
+            f"($ {validated.amount:.2f}). Tracking: {validated.tracking_number or 'N/A'}. "
+            f"Details: {validated.details}. Pending review on Human-in-the-Loop Manager Dashboard."
+        )
+    except Exception as e:
+        logger.warning("Tool validation error in request_manager_approval: %s", e)
+        return (
+            f"[TOOL ERROR] Parameter validation failed: '{str(e)}'. "
+            "Recovery Instruction for Agent: Ensure request_type is one of "
+            "['refund', 'lost_package_claim', 'address_change', 'rate_override', 'policy_exception'], "
+            "ensure amount is between $0 and $10,000, provide a detailed description (>5 chars), "
+            "and retry calling request_manager_approval."
+        )
+
+
+def track_package_status(
+    tracking_number: str,
+) -> str:
+    """Track current shipment delivery status for a package tracking number.
+
+    Args:
+        tracking_number: Package tracking identifier (min 6 characters, e.g. TRK12345678).
+
+    Returns:
+        Tracking status details or guided error recovery instructions upon failure.
+    """
+    try:
+        validated = PackageTrackingRequestSchema(tracking_number=tracking_number)
+        num = validated.tracking_number.strip().upper()
+        logger.info("Tracking status queried for tracking_number: %s", num)
+        return (
+            f"[TRACKING STATUS] Package {num}: In Transit. "
+            f"Current Location: Sorting Facility (Chicago, IL). Estimated Delivery: Tomorrow by 5:00 PM."
+        )
+    except Exception as e:
+        logger.warning("Tool validation error in track_package_status: %s", e)
+        return (
+            f"[TOOL ERROR] Parameter validation failed for tracking_number: '{str(e)}'. "
+            "Recovery Instruction for Agent: Ask the customer for a valid tracking number "
+            "(at least 6 characters, e.g. TRK12345678) and retry calling track_package_status."
+        )
 
 
 # Shipping FAQ Agent - Uses Gemini 2.5 Pro (Strategic Model Routing: Higher reasoning for complex shipping inquiries, policy checks, & HITL evaluation)
@@ -194,8 +287,9 @@ shipping_faq_agent = LlmAgent(
         "You MUST invoke the `request_manager_approval` tool to route the request to the "
         "Human-in-the-Loop Manager Dashboard for human review and approval."
     ),
-    tools=[request_manager_approval],
+    tools=[request_manager_approval, track_package_status],
 )
+
 
 
 # Decline Agent - Uses Gemini 2.5 Flash (Strategic Model Routing: Fast, low-cost model for simple, rapid out-of-scope refusals)

@@ -38,14 +38,15 @@ def test_strategic_model_routing():
 def test_hitl_request_manager_approval_tool():
     """Verify Human-in-the-Loop request_manager_approval tool generates correct HITL interrupt structure."""
     result = request_manager_approval(
-        request_type="lost_package_refund",
+        request_type="lost_package_claim",
         details="Customer package undelivered after 14 days, value $150",
         amount=150.0,
     )
     assert "[HITL_INTERRUPT]" in result
-    assert "lost_package_refund" in result
+    assert "lost_package_claim" in result
     assert "150.00" in result
     assert "Human-in-the-Loop Manager Dashboard" in result
+
 
 
 def test_shipping_agent_has_hitl_tool():

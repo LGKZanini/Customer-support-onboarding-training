@@ -89,7 +89,12 @@ The agent architecture utilizes specialized Gemini model tiers matched to task c
 - **History Compaction**: Long conversation histories are automatically compacted via `compact_session_history` in `app/app_utils/context_manager.py`. Retains recent turns uncompacted while summarizing older turns into a single context-rich summary event to manage context bloat and optimize LLM token usage.
 - **Async Memory Operations**: Process-wide memory service (`AsyncMemoryService`) executes memory ingestion, updates, and memory search asynchronously using non-blocking background tasks (`asyncio.create_task`), ensuring streaming UI responses and API throughput are never blocked.
 
+### 🛠️ Tool Definitions, Pydantic Schemas & Guided Error Handling
+- **Explicit Pydantic JSON Schemas**: Tools (`request_manager_approval`, `track_package_status`) use explicit Pydantic models (`ManagerApprovalRequestSchema`, `PackageTrackingRequestSchema`) defining strict field constraints, enums (`ApprovalType`), length checks, and numeric bounds for function declaration schemas.
+- **Guided Error Recovery Instructions**: Any invalid parameters, out-of-bound inputs, or tool exceptions are caught gracefully inside the tool, returning structured error messages containing explicit **Recovery Instructions** (`[TOOL ERROR] ... Recovery Instruction for Agent: ...`) to guide the LLM toward self-correction without crashing.
+
 ## Deployment
+
 
 
 ```bash
