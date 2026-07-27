@@ -1,0 +1,19 @@
+[project]
+name = "submission-frontend"
+version = "0.1.0"
+description = "FastAPI Manager Dashboard for ADK Expense Approvals"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.110.0",
+    "uvicorn>=0.28.0",
+    "google-adk>=1.5.0",
+    "google-cloud-aiplatform>=1.45.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["main.py"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
