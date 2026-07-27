@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import logging
 from typing import Any
 
 from google.adk.agents import LlmAgent
@@ -24,7 +25,12 @@ from google.adk.workflow import START, Edge, FunctionNode, Workflow
 from google.genai import types
 from opentelemetry import trace
 
+from app.app_utils.pii_redaction import redact_pii_text
+from app.app_utils.telemetry import log_agent_execution
+
 tracer = trace.get_tracer("customer-support-agent")
+logger = logging.getLogger(__name__)
+
 
 
 def classify_query(node_input: Any) -> Event:
@@ -106,10 +112,36 @@ def classify_query(node_input: Any) -> Event:
         )
 
         route = "shipping" if is_related else "unrelated"
-        span.set_attribute("query.text", query_text)
+        sanitized_query = redact_pii_text(query_text)
+
+        agent_intent = {
+            "goal": "Classify customer query topic to determine routing destination",
+            "intended_routes": ["shipping_faq_agent", "decline_agent"],
+            "query_text": sanitized_query,
+        }
+        actual_outcome = {
+            "status": "SUCCESS",
+            "selected_route": route,
+            "is_shipping_related": is_related,
+            "target_agent": "shipping_faq_agent" if is_related else "decline_agent",
+        }
+
+        span.set_attribute("agent.intent", str(agent_intent))
+        span.set_attribute("agent.outcome", str(actual_outcome))
+        span.set_attribute("query.text", sanitized_query)
         span.set_attribute("query.route", route)
         span.set_attribute("query.is_shipping_related", is_related)
+
+        log_agent_execution(
+            logger_instance=logger,
+            event="query_classification",
+            intent=agent_intent,
+            outcome=actual_outcome,
+            severity="INFO",
+        )
+
         return Event(output=query_text, actions=EventActions(route=route))
+
 
 
 # Classifier node

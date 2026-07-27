@@ -84,11 +84,20 @@ agents-cli deploy
 To add CI/CD and Terraform, run `agents-cli scaffold enhance`.
 To set up your production infrastructure, run `agents-cli infra cicd`.
 
-## Observability
+## Observability & Security
 
-Built-in telemetry exports to Cloud Trace, BigQuery, and Cloud Logging.
+Built-in telemetry exports to OpenTelemetry, Cloud Trace, BigQuery, and Cloud Logging with dedicated security and tracking features:
+
+### 🔒 PII Redaction & Data Security
+- **Automatic Sanitization**: All telemetry events, OpenTelemetry span attributes, and structured logs pass through `app/app_utils/pii_redaction.py`.
+- **Redacted Information**: Automatically sanitizes emails (`[REDACTED_EMAIL]`), phone numbers (`[REDACTED_PHONE]`), SSNs/tax IDs (`[REDACTED_SSN]`), credit card numbers (`[REDACTED_CREDIT_CARD]`), and sensitive payload fields (`password`, `token`, `secret`, `api_key`, `credentials`, etc.).
+
+### 📊 Agent Intent vs. Actual Outcome Tracking
+- **Structured JSON Logging**: Logs emitted via Google Cloud `log_struct` explicitly record `agent_intent` (intended goal, query routing context) and `actual_outcome` (execution status, target agent, response details).
+- **Distributed Tracing**: OpenTelemetry spans in `app/agent.py` record `agent.intent` and `agent.outcome` span attributes alongside sanitized query text.
 
 ## A2A Inspector
 
 This agent supports the [A2A Protocol](https://a2a-protocol.org/). Use the [A2A Inspector](https://github.com/a2aproject/a2a-inspector) to test interoperability.
 See the [A2A Inspector docs](https://github.com/a2aproject/a2a-inspector) for details.
+

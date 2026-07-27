@@ -59,3 +59,28 @@ def test_classify_query_creates_otel_span():
     assert span.attributes["query.route"] == "shipping"
     assert span.attributes["query.is_shipping_related"] is True
     assert span.attributes["query.text"] == "Where is my package?"
+    assert "agent.intent" in span.attributes
+    assert "agent.outcome" in span.attributes
+
+
+def test_classify_query_redacts_pii_in_spans():
+    """Test classify_query redacts PII in OTEL span attributes."""
+    provider = trace.get_tracer_provider()
+    exporter = InMemorySpanExporter()
+    processor = SimpleSpanProcessor(exporter)
+
+    if isinstance(provider, TracerProvider):
+        provider.add_span_processor(processor)
+
+    classify_query("Where is my package? Contact me at user@example.com or 555-123-4567")
+
+    spans = exporter.get_finished_spans()
+    classify_spans = [s for s in spans if s.name == "classify_query"]
+    latest_span = classify_spans[-1]
+
+    query_text_attr = latest_span.attributes["query.text"]
+    assert "user@example.com" not in query_text_attr
+    assert "555-123-4567" not in query_text_attr
+    assert "[REDACTED_EMAIL]" in query_text_attr
+    assert "[REDACTED_PHONE]" in query_text_attr
+

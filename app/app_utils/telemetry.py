@@ -14,6 +14,8 @@
 
 import logging
 import os
+from typing import Any
+
 
 
 def setup_otlp_exporter() -> None:
@@ -127,3 +129,45 @@ def setup_agent_engine_telemetry() -> None:
 
     _, project_id = google.auth.default()
     _default_instrumentor_builder(project_id, enable_tracing=True, enable_logging=True)
+
+
+def log_agent_execution(
+    logger_instance: logging.Logger | Any,
+    event: str,
+    intent: Any,
+    outcome: Any,
+    severity: str = "INFO",
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Logs structured JSON with explicit agent intent vs outcome, applying PII redaction.
+
+    Args:
+        logger_instance: Logger instance (e.g. google.cloud.logging.Logger or standard logging.Logger).
+        event: Event description/name.
+        intent: Agent's intended goal, planned route, or input details.
+        outcome: Actual outcome, status, response, or result.
+        severity: Log severity level.
+        extra: Additional metadata.
+
+    Returns:
+        The sanitized log payload structure.
+    """
+    from app.app_utils.pii_redaction import redact_pii
+
+    payload: dict[str, Any] = {
+        "event": event,
+        "agent_intent": redact_pii(intent),
+        "actual_outcome": redact_pii(outcome),
+    }
+    if extra:
+        payload["extra"] = redact_pii(extra)
+
+    if hasattr(logger_instance, "log_struct"):
+        logger_instance.log_struct(payload, severity=severity)
+    else:
+        log_msg = f"[{event}] INTENT: {payload['agent_intent']} | OUTCOME: {payload['actual_outcome']}"
+        log_level = getattr(logging, severity.upper(), logging.INFO)
+        logger_instance.log(log_level, log_msg)
+
+    return payload
+

@@ -106,8 +106,26 @@ def collect_feedback(feedback: Feedback) -> dict[str, str]:
     Returns:
         Success message
     """
-    logger.log_struct(feedback.model_dump(), severity="INFO")
+    from app.app_utils.telemetry import log_agent_execution
+
+    feedback_data = feedback.model_dump()
+    intent = {
+        "action": "collect_user_feedback",
+        "description": "Log customer feedback for agent evaluation and response quality",
+    }
+    outcome = {
+        "status": "recorded",
+        "feedback_details": feedback_data,
+    }
+    log_agent_execution(
+        logger_instance=logger,
+        event="user_feedback",
+        intent=intent,
+        outcome=outcome,
+        severity="INFO",
+    )
     return {"status": "success"}
+
 
 
 # Main execution
